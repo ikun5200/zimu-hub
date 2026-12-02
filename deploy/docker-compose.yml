@@ -1,3 +1,5 @@
+name: zimu-hub
+
 services:
   zimu-hub:
     image: ${IMAGE:-ghcr.io/ikun5200/zimu-hub:latest}

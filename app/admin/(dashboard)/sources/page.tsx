@@ -372,27 +372,29 @@ function SourceCard({
             ) : null}
           </div>
           {source.id === "opensubtitles" ? (
-            <div className="grid gap-2 sm:grid-cols-2">
-              <input
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                placeholder={source.hasUsername ? `账号 ${source.usernameMasked}` : "OpenSubtitles 用户名（可选）"}
-                className="focus-ring h-10 rounded-xl border border-border bg-surface-2 px-3 text-xs"
-                autoComplete="off"
-              />
-              <input
-                type="password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder={source.hasPassword ? `密码 ${source.passwordMasked}` : "OpenSubtitles 密码（可选）"}
-                className="focus-ring h-10 rounded-xl border border-border bg-surface-2 px-3 text-xs"
-                autoComplete="off"
-              />
-            </div>
+            <>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder={source.hasUsername ? `账号 ${source.usernameMasked}` : "OpenSubtitles 用户名（可选）"}
+                  className="focus-ring h-10 rounded-xl border border-border bg-surface-2 px-3 text-xs"
+                  autoComplete="off"
+                />
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder={source.hasPassword ? `密码 ${source.passwordMasked}` : "OpenSubtitles 密码（可选）"}
+                  className="focus-ring h-10 rounded-xl border border-border bg-surface-2 px-3 text-xs"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="text-[10px] text-muted">
+                填写账号密码后，OpenSubtitles 下载会计入账号配额（免费 20 次/天），比匿名 5 次/天更多。
+              </div>
+            </>
           ) : null}
-          <div className="text-[10px] text-muted">
-            填写账号密码后，OpenSubtitles 下载会计入账号配额（免费 20 次/天），比匿名 5 次/天更多。
-          </div>
         </div>
       ) : (
         <div className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-border px-3 py-2 text-[11px] text-muted">

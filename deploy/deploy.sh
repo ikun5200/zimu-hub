@@ -12,6 +12,8 @@ set -a
 source .env
 set +a
 
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-zimu-hub}"
+
 IMAGE="${IMAGE:-ghcr.io/ikun5200/zimu-hub:latest}"
 MIRROR_IMAGE="${MIRROR_IMAGE:-ghcr.nju.edu.cn/ikun5200/zimu-hub:latest}"
 CONTAINER="zimu-hub"

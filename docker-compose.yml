@@ -1,3 +1,5 @@
+name: zimu-hub
+
 services:
   zimu-hub:
     build: .
