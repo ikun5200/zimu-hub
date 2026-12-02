@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertSameOrigin, requireAdmin } from "@/lib/admin-guard";
 import { maskSecret } from "@/lib/crypto";
 import {
+  clearSearchCache,
   getSourceConfigs,
   getSourceHealth,
   getSourceRows,
@@ -108,6 +109,8 @@ export async function PUT(request: NextRequest) {
     password: cleanSecret(body.password),
     config,
   });
+  // 源的启停或 Key 变更后，旧的搜索结果不再可靠
+  clearSearchCache();
 
   logAudit("source.update", {
     id,

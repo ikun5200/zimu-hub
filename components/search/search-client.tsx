@@ -3,6 +3,7 @@
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   Clock,
   ExternalLink,
@@ -29,7 +30,7 @@ import { HeroPreview } from "@/components/search/hero-preview";
 import { PreviewModal, type PreviewState } from "@/components/search/preview-modal";
 import { GroupCard } from "@/components/search/result-card";
 import { cn } from "@/lib/cn";
-import type { SearchResponse, SourceSearchStatus, SubtitleResult } from "@/lib/types";
+import type { MediaGroup, SearchResponse, SourceSearchStatus, SubtitleResult } from "@/lib/types";
 
 interface PublicSource {
   id: string;
@@ -74,7 +75,7 @@ function sourceStateLabel(state: SourceSearchStatus["state"]): string {
     case "no-key":
       return "未配置";
     case "disabled":
-      return "已关闭";
+      return "已禁用";
     case "timeout":
       return "超时";
     default:
@@ -97,7 +98,7 @@ function sourceStateVariant(state: SourceSearchStatus["state"]): "success" | "mu
 }
 
 function sourceStatus(source: PublicSource) {
-  if (!source.enabled) return { label: "已关闭", variant: "muted" as const, dot: "bg-muted" };
+  if (!source.enabled) return { label: "已禁用", variant: "muted" as const, dot: "bg-muted" };
   if (source.configured) return { label: "已就绪", variant: "success" as const, dot: "bg-success" };
   if (source.requiresKey) return { label: "待配置", variant: "warning" as const, dot: "bg-warning" };
   return { label: "免 Key", variant: "default" as const, dot: "bg-success" };
@@ -105,6 +106,45 @@ function sourceStatus(source: PublicSource) {
 
 function Dot() {
   return <span className="text-border-strong">·</span>;
+}
+
+function filterDisabledProviders(groups: MediaGroup[], disabled: Set<string>): MediaGroup[] {
+  if (!disabled.size) return groups;
+
+  return groups.flatMap((group) => {
+    const subtitles = group.subtitles.filter((subtitle) => !disabled.has(subtitle.provider));
+    if (subtitles.length === group.subtitles.length) return [group];
+    if (!subtitles.length) return [];
+
+    const languages = new Map<string, { code: string; label: string; count: number }>();
+    const sources = new Map<string, { id: string; name: string; count: number }>();
+    for (const subtitle of subtitles) {
+      const language = languages.get(subtitle.language) || {
+        code: subtitle.language,
+        label: subtitle.languageLabel,
+        count: 0,
+      };
+      language.count += 1;
+      languages.set(subtitle.language, language);
+
+      const source = sources.get(subtitle.provider) || {
+        id: subtitle.provider,
+        name: subtitle.providerName,
+        count: 0,
+      };
+      source.count += 1;
+      sources.set(subtitle.provider, source);
+    }
+
+    return [
+      {
+        ...group,
+        subtitles,
+        languages: [...languages.values()].sort((a, b) => b.count - a.count),
+        sources: [...sources.values()].sort((a, b) => b.count - a.count),
+      },
+    ];
+  });
 }
 
 function filenameFromDisposition(value: string | null): string | undefined {
@@ -157,25 +197,62 @@ export function SearchClient({
   const showHero = !data && !loading && !error;
   const showHeaderSearch = !showHero;
 
+  const disabledProviders = useMemo(
+    () => new Set(sources.filter((source) => !source.enabled).map((source) => source.id)),
+    [sources]
+  );
+  const displayGroups = useMemo(
+    () => (data ? filterDisabledProviders(data.groups, disabledProviders) : []),
+    [data, disabledProviders]
+  );
+
   const totalSubtitles = useMemo(
-    () => (data ? data.groups.reduce((sum, group) => sum + group.subtitles.length, 0) : 0),
-    [data]
+    () => displayGroups.reduce((sum, group) => sum + group.subtitles.length, 0),
+    [displayGroups]
   );
   const languageCount = useMemo(() => {
-    if (!data) return 0;
     const codes = new Set<string>();
-    for (const group of data.groups) {
+    for (const group of displayGroups) {
       for (const language of group.languages) codes.add(language.code);
     }
     return codes.size;
-  }, [data]);
+  }, [displayGroups]);
+
+  const configChanged = useMemo(() => {
+    if (!data || !sources.length) return false;
+    const liveEnabled = new Map(sources.map((source) => [source.id, source.enabled]));
+    return data.sources.some((source) => {
+      const enabledNow = liveEnabled.get(source.id);
+      if (enabledNow === undefined) return false;
+      return enabledNow !== (source.state !== "disabled");
+    });
+  }, [data, sources]);
+
+  const loadSources = useCallback(async () => {
+    try {
+      const response = await fetch("/api/sources", { cache: "no-store" });
+      const payload = (await response.json()) as { sources?: PublicSource[] };
+      setSources(payload.sources || []);
+    } catch {
+      // 忽略网络错误，保留上一次状态
+    }
+  }, []);
 
   useEffect(() => {
-    fetch("/api/sources")
-      .then((response) => response.json())
-      .then((payload: { sources?: PublicSource[] }) => setSources(payload.sources || []))
-      .catch(() => undefined);
-  }, []);
+    void loadSources();
+  }, [loadSources]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadSources();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [loadSources]);
 
   const runSearch = useCallback(
     async (rawQuery: string, nextType = typeFilter, nextLanguage = languageFilter) => {
@@ -619,7 +696,7 @@ export function SearchClient({
                 <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
                   <span>搜索结果</span>
                   <span className="text-border-strong">·</span>
-                  <span>{data.groups.length} 部影片</span>
+                  <span>{displayGroups.length} 部影片</span>
                 </div>
                 <h1 className="mt-2 truncate text-3xl font-semibold tracking-tight sm:text-4xl">
                   {data.parsed.title || activeQuery}
@@ -657,6 +734,20 @@ export function SearchClient({
                 </Button>
               </div>
             </div>
+
+            {configChanged ? (
+              <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-[var(--warning-soft)] px-3 py-2 text-[11px] text-warning">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                <span className="flex-1">字幕源配置已更新，已按最新配置隐藏禁用源的结果。</span>
+                <button
+                  type="button"
+                  onClick={() => runSearch(activeQuery, typeFilter, languageFilter)}
+                  className="font-medium underline underline-offset-2 transition-opacity hover:opacity-80"
+                >
+                  重新搜索
+                </button>
+              </div>
+            ) : null}
 
             <div className="mt-5 flex flex-col gap-2 border-y border-border-soft py-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -702,7 +793,9 @@ export function SearchClient({
                     <div className="min-w-0">
                       <div className="truncate text-xs font-medium">{source.name}</div>
                       <div className="mt-0.5 truncate text-[10px] text-muted">
-                        {source.error || `${source.count} 条 · ${source.ms}ms`}
+                        {source.state === "disabled"
+                          ? "不参与搜索"
+                          : source.error || `${source.count} 条 · ${source.ms}ms`}
                       </div>
                     </div>
                     <Badge variant={sourceStateVariant(source.state)} className="shrink-0">
@@ -713,9 +806,9 @@ export function SearchClient({
               </div>
             ) : null}
 
-            {data.groups.length ? (
+            {displayGroups.length ? (
               <div className="mt-6 space-y-4">
-                {data.groups.map((group, groupIndex) => (
+                {displayGroups.map((group, groupIndex) => (
                   <GroupCard
                     key={group.key}
                     group={group}
