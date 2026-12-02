@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.gitignore
+data
+.tavily
+.env
+.env.local
+*.log
+README.md
+字幕API汇总.md
