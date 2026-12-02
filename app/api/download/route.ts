@@ -3,6 +3,7 @@ import { getClientIp } from "@/lib/auth";
 import { getSetting } from "@/lib/db";
 import { verifyDownloadToken } from "@/lib/download-token";
 import { prepareDownload, type RequestedFormat } from "@/lib/provider-runtime";
+import { ProviderConfigError } from "@/lib/providers/base";
 import { rateLimit, cleanupRateLimits } from "@/lib/rate-limit";
 import { hashKey } from "@/lib/utils";
 import type { SubtitleFormat } from "@/lib/types";
@@ -45,9 +46,11 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "下载失败" },
-      { status: 500 }
-    );
+    const raw = error instanceof Error ? error.message : "下载失败";
+    const message = /<html|<!doctype/i.test(raw)
+      ? "字幕源返回了异常响应，可能触发了反爬限制。请换一条字幕或稍后重试。"
+      : raw;
+    const status = error instanceof ProviderConfigError ? 400 : 502;
+    return NextResponse.json({ error: message, provider: result.provider }, { status });
   }
 }

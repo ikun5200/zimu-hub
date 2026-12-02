@@ -107,6 +107,20 @@ function Dot() {
   return <span className="text-border-strong">·</span>;
 }
 
+function filenameFromDisposition(value: string | null): string | undefined {
+  if (!value) return undefined;
+  const utf8 = value.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8) {
+    try {
+      return decodeURIComponent(utf8[1]);
+    } catch {
+      // 回退到 ASCII filename
+    }
+  }
+  const plain = value.match(/filename="([^"]+)"/i);
+  return plain?.[1];
+}
+
 export function SearchClient({
   initialQuery = "",
   initialType = "all",
@@ -131,6 +145,7 @@ export function SearchClient({
   const [batchLoading, setBatchLoading] = useState(false);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const initialRan = useRef(false);
+  const downloadingRef = useRef<Set<string>>(new Set());
 
   const configuredCount = useMemo(
     () => sources.filter((source) => source.enabled && source.configured).length,
@@ -242,18 +257,49 @@ export function SearchClient({
     });
   };
 
-  const downloadOne = (result: SubtitleResult) => {
+  const downloadOne = async (result: SubtitleResult) => {
     if (!result.downloadToken) {
       toast.error("下载链接缺失，请重新搜索");
       return;
     }
-    const anchor = document.createElement("a");
-    anchor.href = `/api/download?token=${encodeURIComponent(result.downloadToken)}&format=original`;
-    anchor.rel = "noopener";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    toast.success(`开始下载：${result.mediaTitle}`);
+    const token = result.downloadToken;
+    if (downloadingRef.current.has(token)) return;
+    downloadingRef.current.add(token);
+    const loadingId = toast.loading(`正在下载：${result.providerName} · ${result.languageLabel}`);
+
+    try {
+      const response = await fetch(
+        `/api/download?token=${encodeURIComponent(token)}&format=original`,
+        { cache: "no-store" }
+      );
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: string };
+        throw new Error(payload.error || `下载失败（HTTP ${response.status}）`);
+      }
+      const blob = await response.blob();
+      if (!blob.size) throw new Error("字幕源返回了空文件");
+
+      const filename =
+        filenameFromDisposition(response.headers.get("content-disposition")) ||
+        `${result.mediaTitle || "subtitle"}.${result.format === "unknown" ? "srt" : result.format}`;
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      toast.success(`已下载：${result.providerName} · ${result.languageLabel}`, { id: loadingId });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "未知错误";
+      toast.error(`${result.providerName} 下载失败：${message}`, {
+        id: loadingId,
+        duration: 8000,
+      });
+    } finally {
+      downloadingRef.current.delete(token);
+    }
   };
 
   const openPreview = async (result: SubtitleResult) => {

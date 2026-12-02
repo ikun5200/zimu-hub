@@ -28,6 +28,18 @@ export interface RequestOptions {
 export const DEFAULT_USER_AGENT =
   "ZimuHub/1.0 (+https://github.com/ikun5200/zimu-hub)";
 
+function looksLikeHtml(text: string): boolean {
+  return /^\s*(?:<!doctype\s+html|<html[\s>])/i.test(text);
+}
+
+function describeHttpError(response: Response, text: string): string {
+  const contentType = response.headers.get("content-type") || "";
+  if (contentType.includes("text/html") || looksLikeHtml(text)) {
+    return `HTTP ${response.status}（字幕源返回 HTML 页面，可能被反爬拦截）`;
+  }
+  return `HTTP ${response.status}${text ? `：${text.slice(0, 160)}` : ""}`;
+}
+
 export async function httpRequest(url: string, options: RequestOptions = {}): Promise<Response> {
   const timeoutMs = options.timeoutMs ?? 15_000;
   const controller = new AbortController();
@@ -64,7 +76,9 @@ export async function readJson<T>(response: Response): Promise<T> {
     return JSON.parse(text) as T;
   } catch {
     throw new ProviderRequestError(
-      `返回的不是 JSON（HTTP ${response.status}）：${text.slice(0, 160)}`,
+      looksLikeHtml(text)
+        ? `返回的不是 JSON（HTTP ${response.status}，响应为 HTML 页面，可能被反爬拦截）`
+        : `返回的不是 JSON（HTTP ${response.status}）：${text.slice(0, 160)}`,
       response.status
     );
   }
@@ -77,10 +91,7 @@ export async function fetchJson<T>(
   const response = await httpRequest(url, options);
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    throw new ProviderRequestError(
-      `HTTP ${response.status}${text ? `：${text.slice(0, 160)}` : ""}`,
-      response.status
-    );
+    throw new ProviderRequestError(describeHttpError(response, text), response.status);
   }
   return { data: await readJson<T>(response), response };
 }
@@ -92,10 +103,7 @@ export async function fetchBuffer(
   const response = await httpRequest(url, options);
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    throw new ProviderRequestError(
-      `HTTP ${response.status}${text ? `：${text.slice(0, 160)}` : ""}`,
-      response.status
-    );
+    throw new ProviderRequestError(describeHttpError(response, text), response.status);
   }
   const arrayBuffer = await response.arrayBuffer();
   return {
