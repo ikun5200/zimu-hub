@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ExternalLink,
   KeyRound,
-  Loader2,
   RefreshCw,
   ShieldCheck,
   TestTube2,
@@ -18,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/cn";
 
 interface AdminSource {
@@ -49,39 +49,6 @@ const CATEGORY_LABELS: Record<string, string> = {
   aggregator: "聚合 API",
   scraper: "抓取源",
 };
-
-function Switch({
-  checked,
-  onChange,
-  disabled,
-}: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "pressable relative h-6 w-11 shrink-0 rounded-full border transition-colors",
-        checked ? "border-accent bg-accent" : "border-border bg-surface-2",
-        disabled ? "opacity-50" : ""
-      )}
-    >
-      <span
-        className={cn(
-          "absolute top-0.5 h-4.5 w-4.5 rounded-full bg-white shadow transition-transform",
-          checked ? "translate-x-[22px]" : "translate-x-0.5"
-        )}
-        style={{ height: 18, width: 18 }}
-      />
-    </button>
-  );
-}
 
 export default function AdminSourcesPage() {
   const [sources, setSources] = useState<AdminSource[]>([]);
@@ -143,17 +110,17 @@ export default function AdminSourcesPage() {
   }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">字幕源</h1>
-          <p className="mt-1 text-sm text-muted">
+          <h1 className="text-[22px] font-semibold tracking-tight">字幕源</h1>
+          <p className="mt-1 max-w-2xl text-sm leading-6 text-muted">
             开关字幕源、填写 API Key、测试连通性。Key 加密存储在 NAS 的 SQLite 中，不会写入仓库或镜像。
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={load}>
-            <RefreshCw className="h-3.5 w-3.5" /> 刷新
+          <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+            {loading ? <Spinner /> : <RefreshCw className="h-3.5 w-3.5" />} 刷新
           </Button>
           <Button size="sm" onClick={testAll} disabled={testingAll}>
             {testingAll ? <Spinner /> : <TestTube2 className="h-3.5 w-3.5" />}
@@ -169,7 +136,7 @@ export default function AdminSourcesPage() {
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-300">
+        <div className="card p-5 text-sm text-danger">
           {error}
           <Button variant="outline" size="sm" className="ml-3" onClick={load}>
             重试
@@ -179,11 +146,11 @@ export default function AdminSourcesPage() {
         grouped.map((group) =>
           group.items.length ? (
             <section key={group.category} className="space-y-3">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-sm font-semibold">{group.label}</h2>
                 <Badge variant="muted">{group.items.length}</Badge>
                 {group.category === "scraper" ? (
-                  <span className="text-[11px] text-amber-400">
+                  <span className="text-[11px] text-warning">
                     抓取源默认关闭，可能受反爬/改版影响，建议只作兜底
                   </span>
                 ) : null}
@@ -295,27 +262,29 @@ function SourceCard({
 
   const health = source.health;
   const status = !source.enabled
-    ? { label: "已关闭", className: "bg-surface-2 text-muted" }
+    ? { label: "已关闭", variant: "muted" as const }
     : source.configured
-      ? { label: "已就绪", className: "bg-emerald-500/15 text-emerald-400" }
+      ? { label: "已就绪", variant: "success" as const }
       : source.requiresKey
-        ? { label: "缺少 Key", className: "bg-amber-500/15 text-amber-400" }
-        : { label: "免 Key", className: "bg-sky-500/15 text-sky-400" };
+        ? { label: "缺少 Key", variant: "warning" as const }
+        : { label: "免 Key", variant: "default" as const };
 
   return (
-    <article className="rounded-2xl border border-border bg-surface p-4">
+    <article className="card card-hover p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-semibold">{source.name}</h3>
-            <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-medium", status.className)}>
-              {status.label}
-            </span>
+            <h3 className="text-[15px] font-semibold tracking-tight">{source.name}</h3>
+            <Badge variant={status.variant}>{status.label}</Badge>
             {source.category === "scraper" ? <Badge variant="warning">实验性</Badge> : null}
           </div>
-          <p className="mt-1 text-xs leading-5 text-muted">{source.description}</p>
+          <p className="mt-1.5 text-xs leading-5 text-muted">{source.description}</p>
         </div>
-        <Switch checked={source.enabled} onChange={toggle} />
+        <Switch
+          checked={source.enabled}
+          onChange={toggle}
+          label={`${source.name} 启用开关`}
+        />
       </div>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -331,17 +300,32 @@ function SourceCard({
           <span className="text-text">免费额度：</span>
           {source.freeQuota}
         </div>
-        <div className="mt-1 flex flex-wrap gap-3">
-          <a href={source.docsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+        <div className="mt-1.5 flex flex-wrap gap-3">
+          <a
+            href={source.docsUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-accent-fg transition-colors hover:text-accent"
+          >
             文档 <ExternalLink className="h-2.5 w-2.5" />
           </a>
           {source.keyUrl ? (
-            <a href={source.keyUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+            <a
+              href={source.keyUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-accent-fg transition-colors hover:text-accent"
+            >
               申请 Key <ExternalLink className="h-2.5 w-2.5" />
             </a>
           ) : null}
           {source.homepage ? (
-            <a href={source.homepage} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline">
+            <a
+              href={source.homepage}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-accent-fg transition-colors hover:text-accent"
+            >
               官网 <ExternalLink className="h-2.5 w-2.5" />
             </a>
           ) : null}
@@ -361,12 +345,13 @@ function SourceCard({
                 value={apiKey}
                 onChange={(event) => setApiKey(event.target.value)}
                 placeholder={source.hasApiKey ? `已配置 ${source.apiKeyMasked}` : "粘贴 API Key"}
-                className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 pl-9 pr-3 text-xs"
+                aria-label={`${source.name} ${source.id === "assrt" ? "API Token" : "API Key"}`}
+                className="input pl-9"
                 autoComplete="off"
               />
             </div>
             {source.hasApiKey ? (
-              <Button variant="ghost" size="icon" onClick={clearKey} title="清除 Key">
+              <Button variant="ghost" size="icon" onClick={clearKey} title="清除 Key" aria-label="清除 API Key">
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
             ) : null}
@@ -378,7 +363,8 @@ function SourceCard({
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
                   placeholder={source.hasUsername ? `账号 ${source.usernameMasked}` : "OpenSubtitles 用户名（可选）"}
-                  className="focus-ring h-10 rounded-xl border border-border bg-surface-2 px-3 text-xs"
+                  aria-label="OpenSubtitles 用户名（可选）"
+                  className="input"
                   autoComplete="off"
                 />
                 <input
@@ -386,11 +372,12 @@ function SourceCard({
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder={source.hasPassword ? `密码 ${source.passwordMasked}` : "OpenSubtitles 密码（可选）"}
-                  className="focus-ring h-10 rounded-xl border border-border bg-surface-2 px-3 text-xs"
+                  aria-label="OpenSubtitles 密码（可选）"
+                  className="input"
                   autoComplete="off"
                 />
               </div>
-              <div className="text-[10px] text-muted">
+              <div className="text-[10px] leading-4 text-muted">
                 填写账号密码后，OpenSubtitles 下载会计入账号配额（免费 20 次/天），比匿名 5 次/天更多。
               </div>
             </>
@@ -398,21 +385,23 @@ function SourceCard({
         </div>
       ) : (
         <div className="mt-3 flex items-center gap-2 rounded-xl border border-dashed border-border px-3 py-2 text-[11px] text-muted">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+          <ShieldCheck className="h-3.5 w-3.5 text-success" />
           该源无需 API Key，启用后可直接使用。
         </div>
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-muted">
-        <span>今日请求 {source.usage.requests}</span>
-        <span>下载 {source.usage.downloads}</span>
-        <span className={source.usage.errors ? "text-red-400" : ""}>错误 {source.usage.errors}</span>
+        <span className="tabular-nums">今日请求 {source.usage.requests}</span>
+        <span className="tabular-nums">下载 {source.usage.downloads}</span>
+        <span className={cn("tabular-nums", source.usage.errors ? "text-danger" : "")}>
+          错误 {source.usage.errors}
+        </span>
         {health ? (
           <span className="inline-flex items-center gap-1">
             {health.ok ? (
-              <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+              <CheckCircle2 className="h-3 w-3 text-success" />
             ) : (
-              <XCircle className="h-3 w-3 text-red-400" />
+              <XCircle className="h-3 w-3 text-danger" />
             )}
             {health.ok ? "健康" : "异常"} · {health.ms}ms
           </span>
@@ -423,16 +412,21 @@ function SourceCard({
         )}
       </div>
       {health && !health.ok ? (
-        <div className="mt-1 line-clamp-2 text-[11px] text-red-300/80">{health.message}</div>
+        <div className="mt-1 line-clamp-2 text-[11px] text-danger">{health.message}</div>
       ) : null}
 
       <div className="mt-4 flex items-center justify-end gap-2">
-        <Button variant="outline" size="sm" onClick={test} disabled={testing || (source.requiresKey && !source.hasApiKey)}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={test}
+          disabled={testing || (source.requiresKey && !source.hasApiKey)}
+        >
           {testing ? <Spinner /> : <TestTube2 className="h-3.5 w-3.5" />}
           测试
         </Button>
         <Button size="sm" onClick={() => save()} disabled={saving}>
-          {saving ? <Spinner /> : <Loader2 className={saving ? "h-3.5 w-3.5 animate-spin" : "hidden"} />}
+          {saving ? <Spinner /> : null}
           保存
         </Button>
       </div>

@@ -16,12 +16,9 @@ export function ThemeToggle({ className }: { className?: string }) {
     <button
       type="button"
       onClick={() => setTheme(next)}
-      className={cn(
-        "pressable focus-ring inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface/70 text-muted hover:text-text",
-        className
-      )}
+      className={cn("btn btn-outline btn-icon shrink-0", className)}
       title={`主题：${label}（点击切换）`}
-      aria-label={`主题：${label}，点击切换`}
+      aria-label={`当前主题：${label}，点击切换`}
     >
       <Icon className="h-4 w-4" />
     </button>

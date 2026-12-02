@@ -129,7 +129,7 @@ export default function AdminSettingsPage() {
 
   if (!settings) {
     return (
-      <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-300">
+      <div className="card p-5 text-sm text-danger">
         加载失败
         <Button variant="outline" size="sm" className="ml-3" onClick={load}>
           重试
@@ -141,13 +141,13 @@ export default function AdminSettingsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">设置</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">设置</h1>
         <p className="mt-1 text-sm text-muted">站点信息、元数据、缓存、限流与管理员密码</p>
       </div>
 
-      <section className="rounded-2xl border border-border bg-surface p-5">
+      <section className="card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <Settings className="h-4 w-4 text-accent" />
+          <Settings className="h-4 w-4 text-accent-fg" />
           <h2 className="text-sm font-semibold">站点</h2>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -155,22 +155,22 @@ export default function AdminSettingsPage() {
             <input
               value={settings.siteName}
               onChange={(event) => setSettings({ ...settings, siteName: event.target.value })}
-              className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 px-3 text-sm"
+              className="input"
             />
           </Field>
           <Field label="默认语言（逗号分隔）">
             <input
               value={settings.defaultLanguages}
               onChange={(event) => setSettings({ ...settings, defaultLanguages: event.target.value })}
-              className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 px-3 text-sm"
+              className="input"
             />
           </Field>
         </div>
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-5">
+      <section className="card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-accent" />
+          <KeyRound className="h-4 w-4 text-accent-fg" />
           <h2 className="text-sm font-semibold">TMDB 元数据</h2>
           <Badge variant="muted">可选</Badge>
         </div>
@@ -180,7 +180,7 @@ export default function AdminSettingsPage() {
             href="https://www.themoviedb.org/settings/api"
             target="_blank"
             rel="noreferrer"
-            className="ml-1 text-accent hover:underline"
+            className="ml-1 text-accent-fg hover:underline"
           >
             themoviedb.org/settings/api
           </a>
@@ -191,7 +191,7 @@ export default function AdminSettingsPage() {
             value={tmdbApiKey}
             onChange={(event) => setTmdbApiKey(event.target.value)}
             placeholder={settings.tmdbApiKeyMasked ? `已配置 ${settings.tmdbApiKeyMasked}` : "粘贴 TMDB API Key"}
-            className="focus-ring h-10 flex-1 rounded-xl border border-border bg-surface-2 px-3 text-sm"
+            className="input flex-1"
             autoComplete="off"
           />
           {settings.tmdbApiKeyMasked ? (
@@ -202,9 +202,9 @@ export default function AdminSettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-5">
+      <section className="card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-accent" />
+          <ShieldCheck className="h-4 w-4 text-accent-fg" />
           <h2 className="text-sm font-semibold">缓存与限流</h2>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -215,7 +215,7 @@ export default function AdminSettingsPage() {
               max={86400}
               value={settings.searchCacheTtl}
               onChange={(event) => setSettings({ ...settings, searchCacheTtl: Number(event.target.value) })}
-              className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 px-3 text-sm"
+              className="input"
             />
           </Field>
           <Field label="字幕缓存（秒）">
@@ -225,7 +225,7 @@ export default function AdminSettingsPage() {
               max={604800}
               value={settings.subtitleCacheTtl}
               onChange={(event) => setSettings({ ...settings, subtitleCacheTtl: Number(event.target.value) })}
-              className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 px-3 text-sm"
+              className="input"
             />
           </Field>
           <Field label="搜索限流（次/分钟/IP）">
@@ -235,7 +235,7 @@ export default function AdminSettingsPage() {
               max={300}
               value={settings.searchRateLimit}
               onChange={(event) => setSettings({ ...settings, searchRateLimit: Number(event.target.value) })}
-              className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 px-3 text-sm"
+              className="input"
             />
           </Field>
           <Field label="下载限流（次/分钟/IP）">
@@ -245,7 +245,7 @@ export default function AdminSettingsPage() {
               max={300}
               value={settings.downloadRateLimit}
               onChange={(event) => setSettings({ ...settings, downloadRateLimit: Number(event.target.value) })}
-              className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 px-3 text-sm"
+              className="input"
             />
           </Field>
         </div>
@@ -257,9 +257,9 @@ export default function AdminSettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-5">
+      <section className="card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-accent" />
+          <ShieldCheck className="h-4 w-4 text-accent-fg" />
           <h2 className="text-sm font-semibold">管理员密码</h2>
           <Badge variant="muted">{settings.adminUsername}</Badge>
         </div>
@@ -269,7 +269,7 @@ export default function AdminSettingsPage() {
               type="password"
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
-              className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 px-3 text-sm"
+              className="input"
               autoComplete="current-password"
             />
           </Field>
@@ -278,7 +278,7 @@ export default function AdminSettingsPage() {
               type="password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
-              className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 px-3 text-sm"
+              className="input"
               autoComplete="new-password"
             />
           </Field>
@@ -287,7 +287,7 @@ export default function AdminSettingsPage() {
               type="password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
-              className="focus-ring h-10 w-full rounded-xl border border-border bg-surface-2 px-3 text-sm"
+              className="input"
               autoComplete="new-password"
             />
           </Field>
@@ -305,7 +305,7 @@ export default function AdminSettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-border bg-surface p-5 text-xs leading-6 text-muted">
+      <section className="card p-5 text-xs leading-6 text-muted">
         <div className="font-semibold text-text">部署信息</div>
         <div className="mt-2">
           管理员：<span className="text-text">{settings.adminUsername}</span>

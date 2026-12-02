@@ -9,6 +9,7 @@ export function AppToaster() {
     <Toaster
       theme={resolved}
       position="top-center"
+      offset={76}
       richColors
       closeButton
       toastOptions={{

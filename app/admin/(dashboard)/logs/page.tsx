@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SOURCE_MAP } from "@/lib/source-definitions";
-import { cn } from "@/lib/cn";
 
 interface LogsPayload {
   recentSearches: { id: number; query: string; result_count: number; duration_ms: number; created_at: string }[];
@@ -74,26 +73,22 @@ export default function AdminLogsPage() {
     <div className="space-y-5">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">日志</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight">日志</h1>
           <p className="mt-1 text-sm text-muted">搜索、下载与后台操作记录</p>
         </div>
-        <Button variant="outline" size="sm" onClick={load}>
+        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
           <RefreshCw className="h-3.5 w-3.5" /> 刷新
         </Button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         {TABS.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={cn(
-              "pressable rounded-full border px-3.5 py-1.5 text-xs font-medium",
-              tab === item.id
-                ? "border-accent bg-accent text-white"
-                : "border-border bg-surface text-muted hover:text-text"
-            )}
+            className="chip"
+            data-active={tab === item.id}
           >
             {item.label}
           </button>
@@ -103,15 +98,15 @@ export default function AdminLogsPage() {
       {loading ? (
         <Skeleton className="h-72" />
       ) : error || !data ? (
-        <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-5 text-sm text-red-300">
+        <div className="card p-5 text-sm text-danger">
           {error || "加载失败"}
           <Button variant="outline" size="sm" className="ml-3" onClick={load}>
             重试
           </Button>
         </div>
       ) : (
-        <div className="rounded-2xl border border-border bg-surface p-4">
-          <div className="mb-3 flex items-center gap-2 text-xs text-muted">
+        <div className="card p-5">
+          <div className="mb-4 flex items-center gap-2 text-xs text-muted">
             <ScrollText className="h-4 w-4" />
             最多显示最近 100 条
           </div>
@@ -119,7 +114,7 @@ export default function AdminLogsPage() {
           {tab === "searches" ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="text-muted">
+                <thead className="text-[10px] uppercase tracking-[0.1em] text-muted">
                   <tr>
                     <th className="pb-2 font-medium">关键词</th>
                     <th className="pb-2 font-medium">结果数</th>
@@ -129,11 +124,11 @@ export default function AdminLogsPage() {
                 </thead>
                 <tbody>
                   {data.recentSearches.map((row) => (
-                    <tr key={row.id} className="border-t border-border/60">
-                      <td className="max-w-[280px] truncate py-2 pr-3">{row.query}</td>
-                      <td className="py-2 pr-3 text-muted">{row.result_count}</td>
-                      <td className="py-2 pr-3 text-muted">{row.duration_ms}ms</td>
-                      <td className="whitespace-nowrap py-2 text-muted">{formatTime(row.created_at)}</td>
+                    <tr key={row.id} className="border-t border-border-soft transition-colors hover:bg-surface-2/40">
+                      <td className="max-w-[280px] truncate py-2.5 pr-3">{row.query}</td>
+                      <td className="py-2.5 pr-3 tabular-nums text-muted">{row.result_count}</td>
+                      <td className="py-2.5 pr-3 tabular-nums text-muted">{row.duration_ms}ms</td>
+                      <td className="whitespace-nowrap py-2.5 text-muted">{formatTime(row.created_at)}</td>
                     </tr>
                   ))}
                   {!data.recentSearches.length ? (
@@ -151,7 +146,7 @@ export default function AdminLogsPage() {
           {tab === "downloads" ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="text-muted">
+                <thead className="text-[10px] uppercase tracking-[0.1em] text-muted">
                   <tr>
                     <th className="pb-2 font-medium">字幕</th>
                     <th className="pb-2 font-medium">源</th>
@@ -163,13 +158,13 @@ export default function AdminLogsPage() {
                 </thead>
                 <tbody>
                   {data.recentDownloads.map((row) => (
-                    <tr key={row.id} className="border-t border-border/60">
-                      <td className="max-w-[220px] truncate py-2 pr-3">{row.title || "—"}</td>
-                      <td className="py-2 pr-3 text-muted">{SOURCE_MAP[row.provider]?.name || row.provider}</td>
-                      <td className="py-2 pr-3 text-muted">{row.language || "—"}</td>
-                      <td className="py-2 pr-3 text-muted">{row.format || "—"}</td>
-                      <td className="py-2 pr-3 text-muted">{formatBytes(row.bytes)}</td>
-                      <td className="whitespace-nowrap py-2 text-muted">{formatTime(row.created_at)}</td>
+                    <tr key={row.id} className="border-t border-border-soft transition-colors hover:bg-surface-2/40">
+                      <td className="max-w-[220px] truncate py-2.5 pr-3">{row.title || "—"}</td>
+                      <td className="py-2.5 pr-3 text-muted">{SOURCE_MAP[row.provider]?.name || row.provider}</td>
+                      <td className="py-2.5 pr-3 text-muted">{row.language || "—"}</td>
+                      <td className="py-2.5 pr-3 uppercase text-muted">{row.format || "—"}</td>
+                      <td className="py-2.5 pr-3 tabular-nums text-muted">{formatBytes(row.bytes)}</td>
+                      <td className="whitespace-nowrap py-2.5 text-muted">{formatTime(row.created_at)}</td>
                     </tr>
                   ))}
                   {!data.recentDownloads.length ? (
@@ -187,7 +182,7 @@ export default function AdminLogsPage() {
           {tab === "audit" ? (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="text-muted">
+                <thead className="text-[10px] uppercase tracking-[0.1em] text-muted">
                   <tr>
                     <th className="pb-2 font-medium">操作</th>
                     <th className="pb-2 font-medium">详情</th>
@@ -196,10 +191,10 @@ export default function AdminLogsPage() {
                 </thead>
                 <tbody>
                   {data.auditLogs.map((row) => (
-                    <tr key={row.id} className="border-t border-border/60">
-                      <td className="whitespace-nowrap py-2 pr-3 font-mono text-[11px]">{row.action}</td>
-                      <td className="max-w-[360px] truncate py-2 pr-3 text-muted">{row.detail || "—"}</td>
-                      <td className="whitespace-nowrap py-2 text-muted">{formatTime(row.created_at)}</td>
+                    <tr key={row.id} className="border-t border-border-soft transition-colors hover:bg-surface-2/40">
+                      <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-[11px]">{row.action}</td>
+                      <td className="max-w-[360px] truncate py-2.5 pr-3 text-muted">{row.detail || "—"}</td>
+                      <td className="whitespace-nowrap py-2.5 text-muted">{formatTime(row.created_at)}</td>
                     </tr>
                   ))}
                   {!data.auditLogs.length ? (
@@ -221,7 +216,7 @@ export default function AdminLogsPage() {
                   key={item.query}
                   className="flex items-center gap-2 rounded-xl border border-border bg-surface-2/60 px-3 py-2 text-xs"
                 >
-                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent/15 text-[10px] text-accent">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[10px] tabular-nums text-accent-fg">
                     {index + 1}
                   </span>
                   <span>{item.query}</span>

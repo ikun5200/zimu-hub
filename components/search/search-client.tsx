@@ -1,38 +1,35 @@
 "use client";
 
 import {
+  Activity,
   AlertCircle,
-  Check,
-  ChevronDown,
-  ChevronUp,
+  ArrowRight,
   Clock,
-  Download,
-  Eye,
   ExternalLink,
-  Film,
   KeyRound,
   Languages,
-  Loader2,
   Package,
   RefreshCw,
   Search,
+  SearchX,
   Settings,
+  ShieldCheck,
   Sparkles,
-  Tv,
-  WifiOff,
-  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { BatchBar } from "@/components/search/batch-bar";
+import { HeroPreview } from "@/components/search/hero-preview";
+import { PreviewModal, type PreviewState } from "@/components/search/preview-modal";
+import { GroupCard } from "@/components/search/result-card";
 import { cn } from "@/lib/cn";
-import type { MediaGroup, SearchResponse, SourceSearchStatus, SubtitleResult } from "@/lib/types";
+import type { SearchResponse, SourceSearchStatus, SubtitleResult } from "@/lib/types";
 
 interface PublicSource {
   id: string;
@@ -48,19 +45,6 @@ interface PublicSource {
   homepage?: string;
   health: { ok: boolean; message: string; ms: number; checkedAt: string } | null;
   usage: { requests: number; downloads: number; errors: number };
-}
-
-interface PreviewState {
-  result: SubtitleResult;
-  loading: boolean;
-  error?: string;
-  data?: {
-    filename: string;
-    format: string;
-    encoding: string;
-    totalCues: number;
-    cues: { index: number; start: number; end: number; startText: string; endText: string; text: string }[];
-  };
 }
 
 const TYPE_FILTERS = [
@@ -81,13 +65,6 @@ const LANGUAGE_FILTERS = [
 
 const POPULAR = ["沙丘", "奥本海默", "权力的游戏", "进击的巨人", "老友记", "The Last of Us"];
 
-const FORMAT_OPTIONS = [
-  { id: "original", label: "原格式" },
-  { id: "srt", label: "SRT" },
-  { id: "vtt", label: "VTT" },
-  { id: "ass", label: "ASS" },
-] as const;
-
 function sourceStateLabel(state: SourceSearchStatus["state"]): string {
   switch (state) {
     case "ok":
@@ -95,7 +72,7 @@ function sourceStateLabel(state: SourceSearchStatus["state"]): string {
     case "empty":
       return "无结果";
     case "no-key":
-      return "未配置 Key";
+      return "未配置";
     case "disabled":
       return "已关闭";
     case "timeout":
@@ -105,52 +82,29 @@ function sourceStateLabel(state: SourceSearchStatus["state"]): string {
   }
 }
 
-function sourceStateClass(state: SourceSearchStatus["state"]): string {
+function sourceStateVariant(state: SourceSearchStatus["state"]): "success" | "muted" | "warning" | "danger" {
   switch (state) {
     case "ok":
-      return "bg-emerald-500/15 text-emerald-400";
-    case "empty":
-      return "bg-surface-2 text-muted";
+      return "success";
     case "no-key":
-      return "bg-amber-500/15 text-amber-400";
-    case "disabled":
-      return "bg-surface-2 text-muted";
+    case "timeout":
+      return "warning";
+    case "error":
+      return "danger";
     default:
-      return "bg-red-500/15 text-red-400";
+      return "muted";
   }
 }
 
-function typeIcon(type: MediaGroup["type"]) {
-  if (type === "tv" || type === "anime") return <Tv className="h-3.5 w-3.5" />;
-  return <Film className="h-3.5 w-3.5" />;
+function sourceStatus(source: PublicSource) {
+  if (!source.enabled) return { label: "已关闭", variant: "muted" as const, dot: "bg-muted" };
+  if (source.configured) return { label: "已就绪", variant: "success" as const, dot: "bg-success" };
+  if (source.requiresKey) return { label: "待配置", variant: "warning" as const, dot: "bg-warning" };
+  return { label: "免 Key", variant: "default" as const, dot: "bg-success" };
 }
 
-function typeLabel(type: MediaGroup["type"]): string {
-  if (type === "tv") return "剧集";
-  if (type === "anime") return "动漫";
-  if (type === "movie") return "电影";
-  return "影视";
-}
-
-function posterGradient(title: string): string {
-  const palettes = [
-    "linear-gradient(145deg,#7f1d1d,#1c1917 60%,#09090b)",
-    "linear-gradient(145deg,#1e3a8a,#111827 60%,#09090b)",
-    "linear-gradient(145deg,#065f46,#111827 60%,#09090b)",
-    "linear-gradient(145deg,#7c2d12,#1c1917 60%,#09090b)",
-    "linear-gradient(145deg,#581c87,#111827 60%,#09090b)",
-    "linear-gradient(145deg,#9f1239,#1c1917 60%,#09090b)",
-  ];
-  let hash = 0;
-  for (let i = 0; i < title.length; i++) hash = (hash * 31 + title.charCodeAt(i)) >>> 0;
-  return palettes[hash % palettes.length];
-}
-
-function formatDownloads(value?: number): string {
-  if (!value) return "";
-  if (value >= 1000000) return `${(value / 1000000).toFixed(1)}M`;
-  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`;
-  return String(value);
+function Dot() {
+  return <span className="text-border-strong">·</span>;
 }
 
 export function SearchClient({
@@ -177,7 +131,6 @@ export function SearchClient({
   const [batchLoading, setBatchLoading] = useState(false);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const initialRan = useRef(false);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const configuredCount = useMemo(
     () => sources.filter((source) => source.enabled && source.configured).length,
@@ -185,6 +138,22 @@ export function SearchClient({
   );
   const enabledCount = useMemo(() => sources.filter((source) => source.enabled).length, [sources]);
   const needsSetup = sources.length > 0 && configuredCount === 0;
+
+  const showHero = !data && !loading && !error;
+  const showHeaderSearch = !showHero;
+
+  const totalSubtitles = useMemo(
+    () => (data ? data.groups.reduce((sum, group) => sum + group.subtitles.length, 0) : 0),
+    [data]
+  );
+  const languageCount = useMemo(() => {
+    if (!data) return 0;
+    const codes = new Set<string>();
+    for (const group of data.groups) {
+      for (const language of group.languages) codes.add(language.code);
+    }
+    return codes.size;
+  }, [data]);
 
   useEffect(() => {
     fetch("/api/sources")
@@ -204,6 +173,9 @@ export function SearchClient({
       setError(null);
       setActiveQuery(trimmed);
       setSelected(new Set());
+      setSourcePanelOpen(false);
+      window.scrollTo({ top: 0, behavior: "auto" });
+
       const params = new URLSearchParams({ q: trimmed });
       if (nextType !== "all") params.set("type", nextType);
       if (nextLanguage !== "all") params.set("languages", nextLanguage);
@@ -217,8 +189,7 @@ export function SearchClient({
         if (payload.groups.length) {
           setExpanded(new Set([payload.groups[0].key]));
         }
-        const url = `/search?${params.toString()}`;
-        window.history.replaceState(null, "", url);
+        window.history.replaceState(null, "", `/search?${params.toString()}`);
       } catch (err) {
         setError(err instanceof Error ? err.message : "搜索失败");
         setData(null);
@@ -240,7 +211,7 @@ export function SearchClient({
   const onSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     runSearch(query);
-    inputRef.current?.blur();
+    (document.activeElement as HTMLElement | null)?.blur();
   };
 
   const onTypeChange = (next: string) => {
@@ -335,50 +306,54 @@ export function SearchClient({
     }
   };
 
-  const aggregateLanguages = useMemo(() => {
-    if (!data) return [];
-    const map = new Map<string, { code: string; label: string; count: number }>();
-    for (const group of data.groups) {
-      for (const language of group.languages) {
-        const existing = map.get(language.code);
-        if (existing) existing.count += language.count;
-        else map.set(language.code, { ...language });
-      }
-    }
-    return [...map.values()].sort((a, b) => b.count - a.count).slice(0, 8);
-  }, [data]);
-
   return (
-    <div className="min-h-dvh bg-bg pb-28">
-      <header className="sticky top-0 z-40 border-b border-border bg-bg/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent text-white shadow-[0_8px_24px_var(--ring)]">
-              <Languages className="h-[18px] w-[18px]" />
+    <div className={cn("min-h-dvh bg-bg", selected.size ? "pb-28" : "")}>
+      <header className="sticky top-0 z-40 border-b border-border bg-bg/75 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="字幕汇聚首页">
+            <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-accent text-white shadow-[inset_0_1px_0_rgba(255,255,255,.2),0_8px_20px_-10px_rgba(229,9,20,.9)]">
+              <Languages className="h-[18px] w-[18px]" strokeWidth={2.2} />
             </span>
-            <span className="hidden text-base font-semibold tracking-tight sm:block">字幕汇聚</span>
-          </Link>
-          <form onSubmit={onSubmit} className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input
-              ref={inputRef}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜电影 / 剧集 / 动漫 / IMDb ID"
-              className="focus-ring h-11 w-full rounded-xl border border-border bg-surface pl-10 pr-20 text-sm text-text placeholder:text-muted"
-              enterKeyHint="search"
-            />
-            <button
-              type="submit"
-              className="pressable absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-white"
+            <span
+              className={cn(
+                "flex-col leading-none",
+                showHeaderSearch ? "hidden sm:flex" : "flex"
+              )}
             >
-              搜索
-            </button>
-          </form>
-          <ThemeToggle className="shrink-0" />
+              <span className="text-[15px] font-semibold tracking-tight">字幕汇聚</span>
+              <span className="mt-1 text-[9px] font-medium uppercase tracking-[0.24em] text-muted">
+                Zimu Hub
+              </span>
+            </span>
+          </Link>
+
+          {showHeaderSearch ? (
+            <form
+              onSubmit={onSubmit}
+              className="ml-1 flex h-10 min-w-0 flex-1 items-center gap-1 rounded-xl border border-border bg-surface/70 pl-3 pr-1 transition-[border-color,background-color] duration-200 focus-within:border-[var(--accent-border)] focus-within:bg-surface"
+            >
+              <Search className="h-4 w-4 shrink-0 text-muted" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="片名 / S01E01 / IMDb ID"
+                aria-label="搜索字幕"
+                enterKeyHint="search"
+                className="h-full min-w-0 flex-1 bg-transparent px-2 text-sm text-text outline-none placeholder:text-muted"
+              />
+              <button type="submit" className="btn btn-primary btn-sm h-9 shrink-0 px-3">
+                搜索
+              </button>
+            </form>
+          ) : (
+            <div className="flex-1" />
+          )}
+
+          <ThemeToggle />
           <Link
             href="/admin"
-            className="pressable focus-ring hidden h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface text-muted hover:text-text sm:inline-flex"
+            className="btn btn-outline btn-icon hidden shrink-0 sm:inline-flex"
+            aria-label="管理后台"
             title="管理后台"
           >
             <Settings className="h-4 w-4" />
@@ -386,125 +361,181 @@ export function SearchClient({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 sm:px-6">
-        {!data && !loading ? (
-          <section className="hero-glow -mx-4 px-4 pb-10 pt-12 sm:-mx-6 sm:px-6 sm:pt-16">
-            <div className="mx-auto max-w-3xl text-center">
-              <Badge variant="accent" className="mb-5">
-                <Sparkles className="h-3 w-3" /> 多源聚合 · 中文优先
-              </Badge>
-              <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-6xl">
-                一次搜索，
-                <span className="text-accent">找遍所有字幕源</span>
-              </h1>
-              <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-muted sm:text-base">
-                聚合 OpenSubtitles、SubDL、SubSource、Wyzie、Assrt、Jimaku、Gestdown 等字幕库，
-                自动去重、中文优先排序，支持在线预览、格式转换和批量打包。
-              </p>
-
-              <div className="mx-auto mt-7 max-w-2xl">
-                <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted" />
-                    <input
-                      value={query}
-                      onChange={(event) => setQuery(event.target.value)}
-                      placeholder="片名 / S01E01 / IMDb ID"
-                      className="focus-ring h-14 w-full rounded-2xl border border-border bg-surface/90 pl-12 pr-4 text-base shadow-card backdrop-blur"
-                    />
-                  </div>
-                  <Button type="submit" size="lg" className="h-14 rounded-2xl px-8">
-                    <Search className="h-4 w-4" /> 开始搜索
-                  </Button>
-                </form>
-                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                  <span className="text-xs text-muted">热门：</span>
-                  {POPULAR.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onClick={() => {
-                        setQuery(item);
-                        runSearch(item);
-                      }}
-                      className="pressable rounded-full border border-border bg-surface/60 px-3 py-1 text-xs text-muted hover:text-text"
-                    >
-                      {item}
-                    </button>
-                  ))}
-                </div>
+      <main className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+        {showHero ? (
+          <>
+            <section className="relative isolate overflow-hidden pb-14 pt-10 sm:pt-16 lg:pb-20 lg:pt-20">
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+                <div className="absolute left-1/2 top-[-220px] h-[520px] w-[860px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(229,9,20,.2),transparent)] blur-2xl" />
+                <div className="absolute inset-0 bg-[linear-gradient(to_right,rgba(255,255,255,.032)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,.032)_1px,transparent_1px)] [background-size:72px_72px] [mask-image:radial-gradient(ellipse_at_top,black,transparent_72%)]" />
               </div>
 
-              <div className="mt-10 grid gap-3 text-left sm:grid-cols-3">
-                {[
-                  {
-                    icon: <Languages className="h-5 w-5" />,
-                    title: "中文优先",
-                    desc: "简体、繁体、中英双语排前面，再按匹配度排序。",
-                  },
-                  {
-                    icon: <Package className="h-5 w-5" />,
-                    title: "一次打包",
-                    desc: "勾选多条字幕，统一转 SRT/VTT/ASS 后打包下载。",
-                  },
-                  {
-                    icon: <Eye className="h-5 w-5" />,
-                    title: "先看再下",
-                    desc: "在线预览前 8 句，避免下错版本。",
-                  },
-                ].map((feature) => (
-                  <div
-                    key={feature.title}
-                    className="rounded-2xl border border-border bg-surface/70 p-4 backdrop-blur"
-                  >
-                    <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-accent/15 text-accent">
-                      {feature.icon}
+              <div className="grid items-center gap-12 lg:grid-cols-[1.04fr_.96fr] lg:gap-16">
+                <div>
+                  <div className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/55 px-3 py-1.5 text-[11px] font-medium text-soft backdrop-blur">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="absolute inline-flex h-full w-full rounded-full bg-accent opacity-40" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-accent" />
+                    </span>
+                    {enabledCount ? `${enabledCount} 个字幕源实时聚合` : "多源字幕聚合"}
+                    <span className="text-muted">·</span>
+                    <span className="text-muted">中文优先</span>
+                  </div>
+
+                  <h1 className="mt-6 text-[clamp(2.6rem,6.2vw,4.7rem)] font-semibold leading-[0.98] tracking-[-0.035em]">
+                    一次搜索，
+                    <span className="text-gradient mt-1 block">找遍所有字幕源</span>
+                  </h1>
+
+                  <p className="mt-5 max-w-xl text-pretty text-sm leading-7 text-muted sm:text-[15px]">
+                    聚合 OpenSubtitles、SubDL、SubSource、Wyzie、Assrt、Jimaku、Gestdown
+                    等字幕库，自动去重、中文优先排序，支持在线预览、格式转换和批量打包。
+                  </p>
+
+                  <form onSubmit={onSubmit} className="mt-8 max-w-xl">
+                    <div className="flex h-14 items-center gap-2 rounded-2xl border border-border bg-surface/80 p-1.5 pl-4 shadow-[0_24px_60px_-40px_rgba(0,0,0,.9)] backdrop-blur transition-[border-color,box-shadow] duration-200 focus-within:border-[var(--accent-border)] focus-within:ring-4 focus-within:ring-[var(--ring)]">
+                      <Search className="h-5 w-5 shrink-0 text-muted" />
+                      <input
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder="片名 / S01E01 / IMDb ID"
+                        aria-label="搜索字幕"
+                        enterKeyHint="search"
+                        className="h-full min-w-0 flex-1 bg-transparent text-base text-text outline-none placeholder:text-muted"
+                      />
+                      <button type="submit" className="btn btn-primary h-11 shrink-0 rounded-xl px-5">
+                        搜索
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
                     </div>
-                    <div className="text-sm font-semibold">{feature.title}</div>
-                    <div className="mt-1 text-xs leading-5 text-muted">{feature.desc}</div>
-                  </div>
-                ))}
-              </div>
+                  </form>
 
-              {needsSetup ? (
-                <div className="mt-6 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-left">
-                  <div className="flex items-start gap-3">
-                    <KeyRound className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-                    <div>
-                      <div className="text-sm font-semibold text-amber-300">还没有配置字幕源 API Key</div>
-                      <p className="mt-1 text-xs leading-5 text-amber-200/80">
-                        当前只有 Gestdown 等无需 Key 的源可用。去管理后台填写 OpenSubtitles、SubDL、
-                        SubSource、Wyzie、Assrt、Jimaku 的 Key，即可解锁全部源。
-                      </p>
-                      <Link
-                        href="/admin/sources"
-                        className="pressable mt-3 inline-flex items-center gap-1.5 rounded-lg bg-amber-500/20 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/30"
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-muted">试试</span>
+                    {POPULAR.map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => {
+                          setQuery(item);
+                          runSearch(item);
+                        }}
+                        className="chip chip-soft"
                       >
-                        去配置 <ExternalLink className="h-3 w-3" />
-                      </Link>
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+
+                  {needsSetup ? (
+                    <div className="mt-6 max-w-xl rounded-2xl border border-[color:var(--warning-soft)] bg-[var(--warning-soft)] p-4">
+                      <div className="flex items-start gap-3">
+                        <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                        <div>
+                          <div className="text-sm font-medium text-warning">还没有配置字幕源 API Key</div>
+                          <p className="mt-1 text-xs leading-5 text-muted">
+                            当前只有 Gestdown 等无需 Key 的源可用。填入 OpenSubtitles、SubDL、
+                            SubSource、Wyzie、Assrt、Jimaku 的 Key 后即可解锁全部源。
+                          </p>
+                          <Link href="/admin/sources" className="btn btn-secondary btn-sm mt-3">
+                            去配置 <ExternalLink className="h-3 w-3" />
+                          </Link>
+                        </div>
+                      </div>
                     </div>
+                  ) : null}
+
+                  <div className="mt-8 grid grid-cols-2 gap-2 border-t border-border-soft pt-5 text-[11px] text-muted sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ShieldCheck className="h-3.5 w-3.5 text-success" /> 官方 API 优先
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Languages className="h-3.5 w-3.5 text-accent-fg" /> 中文优先排序
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Package className="h-3.5 w-3.5 text-soft" /> SRT / VTT / ASS
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-warning" /> 自动去重
+                    </span>
                   </div>
                 </div>
-              ) : null}
-            </div>
-          </section>
+
+                <HeroPreview />
+              </div>
+            </section>
+
+            <section className="border-t border-border py-12 sm:py-16">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-lg font-semibold tracking-tight">已接入的字幕源</h2>
+                  <p className="mt-1 text-xs text-muted">
+                    {sources.length
+                      ? `${enabledCount} 个已启用 · ${configuredCount} 个已配置`
+                      : "正在读取字幕源状态…"}
+                  </p>
+                </div>
+                <Link
+                  href="/admin/sources"
+                  className="text-xs font-medium text-muted transition-colors hover:text-text"
+                >
+                  管理字幕源 →
+                </Link>
+              </div>
+
+              <div className="mt-5 grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
+                {sources.length
+                  ? sources.map((source) => {
+                      const status = sourceStatus(source);
+                      return (
+                        <div key={source.id} className="flex items-start justify-between gap-3 bg-surface p-4">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 text-sm font-medium">
+                              <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", status.dot)} />
+                              <span className="truncate">{source.name}</span>
+                            </div>
+                            <p className="mt-1 line-clamp-1 text-[11px] text-muted">{source.freeQuota}</p>
+                          </div>
+                          <Badge variant={status.variant} className="shrink-0">
+                            {status.label}
+                          </Badge>
+                        </div>
+                      );
+                    })
+                  : Array.from({ length: 6 }).map((_, index) => (
+                      <div key={index} className="space-y-2 bg-surface p-4">
+                        <Skeleton className="h-4 w-28" />
+                        <Skeleton className="h-3 w-40" />
+                      </div>
+                    ))}
+              </div>
+            </section>
+          </>
         ) : null}
 
         {loading ? (
-          <section className="py-8">
-            <div className="mb-5 flex items-center gap-2 text-sm text-muted">
-              <Spinner /> 正在并行搜索 {enabledCount || ""} 个字幕源…
+          <section className="py-8 sm:py-10">
+            <div className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface">
+                <Spinner className="text-accent" />
+              </span>
+              <div>
+                <div className="text-sm font-medium">正在并行搜索…</div>
+                <div className="mt-0.5 text-xs text-muted">
+                  同时查询 {enabledCount || 9} 个字幕源，通常 1–3 秒
+                </div>
+              </div>
             </div>
-            <div className="space-y-4">
+            <div className="mt-6 space-y-4">
               {[0, 1, 2].map((item) => (
-                <div key={item} className="rounded-2xl border border-border bg-surface p-4">
+                <div key={item} className="card p-3.5 sm:p-5">
                   <div className="flex gap-4">
-                    <Skeleton className="h-28 w-20 shrink-0" />
-                    <div className="flex-1 space-y-2">
+                    <Skeleton className="h-[96px] w-[68px] shrink-0 sm:h-[124px] sm:w-[88px]" />
+                    <div className="flex-1 space-y-2.5 py-1">
                       <Skeleton className="h-5 w-1/2" />
-                      <Skeleton className="h-4 w-1/3" />
-                      <Skeleton className="h-4 w-2/3" />
-                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-3.5 w-1/3" />
+                      <Skeleton className="h-3.5 w-2/3" />
+                      <Skeleton className="h-6 w-40 rounded-full" />
                     </div>
                   </div>
                 </div>
@@ -514,109 +545,123 @@ export function SearchClient({
         ) : null}
 
         {error ? (
-          <div className="my-8 flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-            <div>
-              <div className="font-medium">搜索失败</div>
-              <div className="mt-1 text-red-200/80">{error}</div>
+          <div className="my-8 card p-5">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--danger-soft)] text-danger">
+                <AlertCircle className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-medium">搜索失败</div>
+                <p className="mt-1 text-sm leading-6 text-muted">{error}</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => runSearch(activeQuery || query)}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> 重试
+                </Button>
+              </div>
             </div>
           </div>
         ) : null}
 
         {data && !loading ? (
-          <section className="py-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <div className="text-xs text-muted">搜索结果</div>
-                <h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-                  {data.parsed.title}
-                  {data.parsed.year ? <span className="ml-2 text-muted">{data.parsed.year}</span> : null}
-                </h2>
+          <section className="py-7 sm:py-9">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-[10px] font-medium uppercase tracking-[0.2em] text-muted">
+                  <span>搜索结果</span>
+                  <span className="text-border-strong">·</span>
+                  <span>{data.groups.length} 部影片</span>
+                </div>
+                <h1 className="mt-2 truncate text-3xl font-semibold tracking-tight sm:text-4xl">
+                  {data.parsed.title || activeQuery}
+                  {data.parsed.year ? (
+                    <span className="ml-2 font-normal text-muted">{data.parsed.year}</span>
+                  ) : null}
+                </h1>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <span>
-                    {data.groups.reduce((sum, group) => sum + group.subtitles.length, 0)} 条字幕 ·{" "}
-                    {data.groups.length} 部影片
-                  </span>
-                  <span>·</span>
-                  <span className="inline-flex items-center gap-1">
+                  <span className="tabular-nums">{totalSubtitles} 条字幕</span>
+                  <Dot />
+                  <span className="tabular-nums">{languageCount} 种语言</span>
+                  <Dot />
+                  <span className="inline-flex items-center gap-1 tabular-nums">
                     <Clock className="h-3 w-3" /> {(data.tookMs / 1000).toFixed(1)}s
                   </span>
                   {data.cached ? <Badge variant="muted">缓存</Badge> : null}
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+
+              <div className="flex shrink-0 items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => setSourcePanelOpen((open) => !open)}
+                  aria-expanded={sourcePanelOpen}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" /> 源状态
+                  <Activity className="h-3.5 w-3.5" /> 源状态
                 </Button>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   onClick={() => runSearch(activeQuery, typeFilter, languageFilter)}
                 >
-                  <RefreshCw className="h-3.5 w-3.5" /> 重搜
+                  <RefreshCw className="h-3.5 w-3.5" /> 重新搜索
                 </Button>
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-2">
-              {TYPE_FILTERS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onTypeChange(item.id)}
-                  className={cn(
-                    "pressable rounded-full border px-3.5 py-1.5 text-xs font-medium",
-                    typeFilter === item.id
-                      ? "border-accent bg-accent text-white"
-                      : "border-border bg-surface text-muted hover:text-text"
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
-              <span className="mx-1 hidden h-6 w-px bg-border sm:block" />
-              {LANGUAGE_FILTERS.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onLanguageChange(item.id)}
-                  className={cn(
-                    "pressable rounded-full border px-3.5 py-1.5 text-xs font-medium",
-                    languageFilter === item.id
-                      ? "border-accent bg-accent/15 text-[color-mix(in_srgb,var(--accent)_85%,white)]"
-                      : "border-border bg-surface text-muted hover:text-text"
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
+            <div className="mt-5 flex flex-col gap-2 border-y border-border-soft py-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="no-scrollbar -mx-4 flex items-center gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+                {TYPE_FILTERS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onTypeChange(item.id)}
+                    className="chip"
+                    data-active={typeFilter === item.id}
+                    aria-pressed={typeFilter === item.id}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+                <span className="mx-1 h-5 w-px shrink-0 bg-border" />
+                {LANGUAGE_FILTERS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onLanguageChange(item.id)}
+                    className="chip"
+                    data-active={languageFilter === item.id}
+                    data-tone="accent"
+                    aria-pressed={languageFilter === item.id}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+              <div className="hidden shrink-0 items-center gap-1.5 text-[11px] text-muted lg:flex">
+                <Languages className="h-3.5 w-3.5" /> 中文优先排序
+              </div>
             </div>
 
             {sourcePanelOpen ? (
-              <div className="mt-4 grid gap-2 rounded-2xl border border-border bg-surface p-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-3 grid gap-1 rounded-2xl border border-border bg-surface p-2 sm:grid-cols-2 lg:grid-cols-3">
                 {data.sources.map((source) => (
                   <div
                     key={source.id}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-surface-2/60 px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-surface-2"
                   >
                     <div className="min-w-0">
                       <div className="truncate text-xs font-medium">{source.name}</div>
-                      <div className="mt-0.5 truncate text-[11px] text-muted">
+                      <div className="mt-0.5 truncate text-[10px] text-muted">
                         {source.error || `${source.count} 条 · ${source.ms}ms`}
                       </div>
                     </div>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
-                        sourceStateClass(source.state)
-                      )}
-                    >
+                    <Badge variant={sourceStateVariant(source.state)} className="shrink-0">
                       {sourceStateLabel(source.state)}
-                    </span>
+                    </Badge>
                   </div>
                 ))}
               </div>
@@ -639,22 +684,22 @@ export function SearchClient({
                 ))}
               </div>
             ) : (
-              <div className="mt-8 rounded-2xl border border-border bg-surface p-8 text-center">
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-2 text-muted">
-                  <Search className="h-5 w-5" />
+              <div className="mt-6 card px-6 py-10 text-center sm:px-10 sm:py-14">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-surface-2 text-muted">
+                  <SearchX className="h-5 w-5" />
                 </div>
-                <div className="text-base font-semibold">没有找到字幕</div>
+                <h2 className="mt-4 text-lg font-semibold tracking-tight">没有找到字幕</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">
                   换个片名、去掉年份/季集再试，或直接搜索 IMDb ID（tt 开头）。也可以展开「源状态」查看哪些源出错。
                 </p>
-                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
                   {data.sources
                     .filter((source) => source.state === "no-key")
                     .map((source) => (
                       <Link
                         key={source.id}
                         href="/admin/sources"
-                        className="pressable rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300"
+                        className="chip border-[color:var(--warning-soft)] bg-[var(--warning-soft)] text-warning"
                       >
                         {source.name} 未配置 Key
                       </Link>
@@ -662,342 +707,41 @@ export function SearchClient({
                 </div>
               </div>
             )}
-
-            {aggregateLanguages.length > 1 ? (
-              <div className="mt-6 flex flex-wrap items-center gap-2 text-xs text-muted">
-                <Languages className="h-3.5 w-3.5" />
-                {aggregateLanguages.map((language) => (
-                  <span key={language.code} className="rounded-full bg-surface px-2.5 py-1">
-                    {language.label} {language.count}
-                  </span>
-                ))}
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
-        {!data && !loading && !error ? (
-          <section className="pb-10">
-            <div className="rounded-2xl border border-border bg-surface p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-sm font-semibold">字幕源</div>
-                  <div className="mt-0.5 text-xs text-muted">
-                    {sources.length
-                      ? `${enabledCount} 个已启用 · ${configuredCount} 个已配置`
-                      : "正在读取字幕源状态…"}
-                  </div>
-                </div>
-                <Link href="/admin/sources" className="text-xs text-accent hover:underline">
-                  管理
-                </Link>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {sources.map((source) => (
-                  <span
-                    key={source.id}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]",
-                      source.enabled && source.configured
-                        ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-400"
-                        : "border-border bg-surface-2 text-muted"
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "h-1.5 w-1.5 rounded-full",
-                        source.enabled && source.configured ? "bg-emerald-400" : "bg-muted"
-                      )}
-                    />
-                    {source.name}
-                    {!source.requiresKey ? " · 免 Key" : ""}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <footer className="mt-8 flex flex-col items-center justify-between gap-3 border-t border-border pt-6 text-xs text-muted sm:flex-row">
-              <div>
-                字幕版权归原上传者/字幕组所有，本站仅聚合公开接口。请遵守各源服务条款。
-              </div>
-              <div className="flex items-center gap-3">
-                <Link href="/admin" className="hover:text-text">
-                  管理后台
-                </Link>
-                <span>·</span>
-                <a
-                  href="https://github.com/ikun5200/zimu-hub"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:text-text"
-                >
-                  GitHub
-                </a>
-              </div>
-            </footer>
           </section>
         ) : null}
       </main>
 
-      {selected.size ? (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
-            <div className="mr-auto flex items-center gap-2 text-sm">
-              <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold text-white">
-                {selected.size}
-              </span>
-              <span className="text-muted">条已选</span>
-            </div>
-            <select
-              value={batchFormat}
-              onChange={(event) => setBatchFormat(event.target.value)}
-              className="h-10 rounded-xl border border-border bg-surface-2 px-3 text-xs"
+      <footer className="border-t border-border">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-8 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="max-w-xl leading-5">
+            字幕版权归原上传者/字幕组所有。本站仅聚合公开接口，请遵守各源服务条款。
+          </p>
+          <div className="flex items-center gap-5">
+            <Link href="/admin" className="transition-colors hover:text-text">
+              管理后台
+            </Link>
+            <a
+              href="https://github.com/ikun5200/zimu-hub"
+              target="_blank"
+              rel="noreferrer"
+              className="transition-colors hover:text-text"
             >
-              {FORMAT_OPTIONS.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <Button size="sm" onClick={batchDownload} disabled={batchLoading}>
-              {batchLoading ? <Spinner /> : <Package className="h-4 w-4" />}
-              打包下载
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-              <X className="h-4 w-4" /> 清空
-            </Button>
+              GitHub
+            </a>
           </div>
         </div>
-      ) : null}
+      </footer>
 
-      <Modal
-        open={Boolean(preview)}
-        onClose={() => setPreview(null)}
-        title={preview ? `预览 · ${preview.result.mediaTitle}` : "预览"}
-      >
-        {preview?.loading ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-muted">
-            <Spinner /> 正在拉取字幕并解析…
-          </div>
-        ) : preview?.error ? (
-          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300">
-            {preview.error}
-          </div>
-        ) : preview?.data ? (
-          <div>
-            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-              <Badge variant="muted">{preview.data.format.toUpperCase()}</Badge>
-              <Badge variant="muted">{preview.data.encoding}</Badge>
-              <span>{preview.data.totalCues} 句</span>
-              <span>·</span>
-              <span className="truncate">{preview.data.filename}</span>
-            </div>
-            <div className="space-y-2">
-              {preview.data.cues.map((cue) => (
-                <div key={cue.index} className="rounded-xl bg-surface-2/60 p-3">
-                  <div className="mb-1 font-mono text-[10px] text-muted">
-                    {cue.startText} → {cue.endText}
-                  </div>
-                  <div className="whitespace-pre-wrap text-sm leading-6">{cue.text}</div>
-                </div>
-              ))}
-            </div>
-            <div className="mt-4 flex justify-end">
-              <Button size="sm" onClick={() => downloadOne(preview.result)}>
-                <Download className="h-4 w-4" /> 下载这条
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Modal>
-    </div>
-  );
-}
+      <BatchBar
+        count={selected.size}
+        format={batchFormat}
+        onFormatChange={setBatchFormat}
+        loading={batchLoading}
+        onDownload={batchDownload}
+        onClear={() => setSelected(new Set())}
+      />
 
-function GroupCard({
-  group,
-  index,
-  expanded,
-  onToggle,
-  selected,
-  onToggleSelect,
-  onDownload,
-  onPreview,
-}: {
-  group: MediaGroup;
-  index: number;
-  expanded: boolean;
-  onToggle: () => void;
-  selected: Set<string>;
-  onToggleSelect: (token: string) => void;
-  onDownload: (result: SubtitleResult) => void;
-  onPreview: (result: SubtitleResult) => void;
-}) {
-  return (
-    <article
-      className="stagger-item lift overflow-hidden rounded-2xl border border-border bg-surface"
-      style={{ ["--i" as string]: index }}
-    >
-      <div className="flex gap-4 p-4">
-        <div
-          className="relative hidden h-32 w-24 shrink-0 overflow-hidden rounded-xl sm:block"
-          style={{ background: group.posterUrl ? undefined : posterGradient(group.title) }}
-        >
-          {group.posterUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={group.posterUrl}
-              alt={group.title}
-              className="h-full w-full object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-3xl font-black text-white/70">
-              {group.title.slice(0, 1)}
-            </div>
-          )}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h3 className="truncate text-lg font-semibold tracking-tight">{group.title}</h3>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-                <Badge variant="muted">
-                  {typeIcon(group.type)} {typeLabel(group.type)}
-                </Badge>
-                {group.year ? <span>{group.year}</span> : null}
-                {group.season !== undefined ? (
-                  <span>
-                    S{String(group.season).padStart(2, "0")}
-                    {group.episode !== undefined
-                      ? `E${String(group.episode).padStart(2, "0")}`
-                      : ""}
-                  </span>
-                ) : null}
-                <span>·</span>
-                <span>{group.subtitles.length} 条字幕</span>
-              </div>
-            </div>
-            <Button variant="ghost" size="sm" onClick={onToggle} className="shrink-0">
-              {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-              {expanded ? "收起" : "展开"}
-            </Button>
-          </div>
-
-          {group.overview ? (
-            <p className="mt-2 line-clamp-2 text-xs leading-5 text-muted">{group.overview}</p>
-          ) : null}
-
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {group.languages.slice(0, 6).map((language) => (
-              <Badge key={language.code} variant="outline">
-                {language.label} {language.count}
-              </Badge>
-            ))}
-            {group.sources.slice(0, 5).map((source) => (
-              <Badge key={source.id} variant="muted">
-                {source.name}
-              </Badge>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {expanded ? (
-        <div className="border-t border-border">
-          {group.subtitles.map((subtitle, subtitleIndex) => (
-            <SubtitleRow
-              key={`${subtitle.provider}:${subtitle.id}:${subtitle.language}:${subtitleIndex}`}
-              result={subtitle}
-              checked={subtitle.downloadToken ? selected.has(subtitle.downloadToken) : false}
-              onToggle={() => subtitle.downloadToken && onToggleSelect(subtitle.downloadToken)}
-              onDownload={() => onDownload(subtitle)}
-              onPreview={() => onPreview(subtitle)}
-            />
-          ))}
-        </div>
-      ) : null}
-    </article>
-  );
-}
-
-function SubtitleRow({
-  result,
-  checked,
-  onToggle,
-  onDownload,
-  onPreview,
-}: {
-  result: SubtitleResult;
-  checked: boolean;
-  onToggle: () => void;
-  onDownload: () => void;
-  onPreview: () => void;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex flex-col gap-2 border-b border-border/60 px-4 py-3 last:border-b-0 sm:flex-row sm:items-center",
-        checked ? "bg-accent/5" : ""
-      )}
-    >
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <button
-          type="button"
-          onClick={onToggle}
-          className={cn(
-            "pressable mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border",
-            checked ? "border-accent bg-accent text-white" : "border-border bg-surface-2 text-transparent"
-          )}
-          aria-label={checked ? "取消选择" : "选择"}
-        >
-          <Check className="h-3.5 w-3.5" />
-        </button>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge variant="accent">{result.languageLabel}</Badge>
-            <Badge variant="muted">{result.providerName}</Badge>
-            {result.format !== "unknown" ? (
-              <Badge variant="outline">{result.format.toUpperCase()}</Badge>
-            ) : null}
-            {result.hearingImpaired ? <Badge variant="warning">HI</Badge> : null}
-            {result.aiTranslated ? <Badge variant="outline">AI</Badge> : null}
-            {result.machineTranslated ? <Badge variant="outline">机翻</Badge> : null}
-            {result.forced ? <Badge variant="outline">强制</Badge> : null}
-          </div>
-          <div className="mt-1 truncate text-sm text-text/90" title={result.release || result.mediaTitle}>
-            {result.release || result.mediaTitle}
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-muted">
-            {result.downloads ? (
-              <span className="inline-flex items-center gap-1">
-                <Download className="h-3 w-3" /> {formatDownloads(result.downloads)}
-              </span>
-            ) : null}
-            {result.sizeBytes ? <span>{Math.round(result.sizeBytes / 1024)} KB</span> : null}
-            {result.uploader ? <span>by {result.uploader}</span> : null}
-            {result.pageUrl ? (
-              <a
-                href={result.pageUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-0.5 hover:text-text"
-              >
-                原页 <ExternalLink className="h-2.5 w-2.5" />
-              </a>
-            ) : null}
-          </div>
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-center">
-        <Button variant="outline" size="sm" onClick={onPreview}>
-          <Eye className="h-3.5 w-3.5" /> 预览
-        </Button>
-        <Button size="sm" onClick={onDownload}>
-          <Download className="h-3.5 w-3.5" /> 下载
-        </Button>
-      </div>
+      <PreviewModal preview={preview} onClose={() => setPreview(null)} onDownload={downloadOne} />
     </div>
   );
 }
