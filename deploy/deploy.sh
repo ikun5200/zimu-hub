@@ -34,9 +34,13 @@ fi
 pull_and_up() {
   local img="$1"
   echo "==> 拉取 $img"
-  IMAGE="$img" docker compose pull || return 1
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "${PULL_TIMEOUT:-300}" docker pull "$img" || return 1
+  else
+    docker pull "$img" || return 1
+  fi
   echo "==> 启动容器"
-  IMAGE="$img" docker compose up -d --remove-orphans || return 1
+  IMAGE="$img" docker compose up -d --remove-orphans --pull never || return 1
 }
 
 if ! pull_and_up "$IMAGE"; then
