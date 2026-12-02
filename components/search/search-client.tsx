@@ -364,7 +364,7 @@ export function SearchClient({
               ref={inputRef}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜电影 / 剧集 / 动漫，支持 tt 开头的 IMDb ID"
+              placeholder="搜电影 / 剧集 / 动漫 / IMDb ID"
               className="focus-ring h-11 w-full rounded-xl border border-border bg-surface pl-10 pr-20 text-sm text-text placeholder:text-muted"
               enterKeyHint="search"
             />
@@ -409,7 +409,7 @@ export function SearchClient({
                     <input
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="例如：沙丘 2、Breaking Bad S01E01、tt1160419"
+                      placeholder="片名 / S01E01 / IMDb ID"
                       className="focus-ring h-14 w-full rounded-2xl border border-border bg-surface/90 pl-12 pr-4 text-base shadow-card backdrop-blur"
                     />
                   </div>
