@@ -25,16 +25,14 @@ ENV NODE_ENV=production \
     DATA_DIR=/app/data
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates \
-  && rm -rf /var/lib/apt/lists/* \
-  && groupadd --system --gid 1001 nodejs \
-  && useradd --system --uid 1000 --gid nodejs --home-dir /app nextjs
+  && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+COPY --from=builder /app/public ./public
 
-RUN mkdir -p /app/data && chown -R nextjs:nodejs /app/data
+RUN mkdir -p /app/data && chown -R 1000:1001 /app
 
-USER nextjs
+USER 1000:1001
 EXPOSE 3000
 CMD ["node", "server.js"]

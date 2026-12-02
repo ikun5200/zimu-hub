@@ -17,6 +17,12 @@ import { languageLabel, normalizeLanguage, inferEpisodeInfo, inferYear } from ".
 const BASE = "https://subtitlecat.com";
 const UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+const HEADERS = {
+  "User-Agent": UA,
+  Accept: "text/html,application/xhtml+xml",
+  "Accept-Language": "en-US,en;q=0.9",
+  Referer: `${BASE}/`,
+};
 
 function languageFromFilename(filename: string): string {
   const decoded = safeDecode(filename);
@@ -63,14 +69,27 @@ export const subtitlecatProvider: SubtitleProvider = {
   category: "scraper",
 
   async search(query: ParsedQuery, ctx: ProviderContext): Promise<SubtitleResult[]> {
-    const searchUrl = `${BASE}/index.php?search=${encodeURIComponent(query.title)}`;
-    const response = await httpRequest(searchUrl, {
-      headers: { "User-Agent": UA, Accept: "text/html" },
-      timeoutMs: ctx.timeoutMs,
-      signal: ctx.signal,
-    });
-    if (!response.ok) throw new ProviderRequestError(`SubtitleCat 搜索失败：HTTP ${response.status}`);
-    const html = await response.text();
+    const searchUrls = [
+      `${BASE}/index.php?search=${encodeURIComponent(query.title)}`,
+      `${BASE}/index.php?search=${encodeURIComponent(query.title)}&show=1000`,
+    ];
+    let html = "";
+    for (const searchUrl of searchUrls) {
+      try {
+        const response = await httpRequest(searchUrl, {
+          headers: HEADERS,
+          timeoutMs: ctx.timeoutMs,
+          signal: ctx.signal,
+        });
+        if (!response.ok) continue;
+        html = await response.text();
+        if (html.includes("/subs/") || html.includes('href="subs/')) break;
+      } catch {
+        // 尝试下一个搜索 URL
+      }
+    }
+    if (!html) return [];
+
     const $ = load(html);
     const detailPaths: string[] = [];
     $("a[href]").each((_, element) => {
@@ -83,7 +102,7 @@ export const subtitlecatProvider: SubtitleProvider = {
       const detailUrl = `${BASE}${detailPath}`;
       try {
         const detailResponse = await httpRequest(detailUrl, {
-          headers: { "User-Agent": UA, Accept: "text/html" },
+          headers: HEADERS,
           timeoutMs: ctx.timeoutMs,
           signal: ctx.signal,
         });
@@ -130,7 +149,7 @@ export const subtitlecatProvider: SubtitleProvider = {
       throw new ProviderRequestError("SubtitleCat 下载地址无效");
     }
     const { buffer } = await fetchBuffer(`${BASE}${encodeURI(result.downloadId)}`, {
-      headers: { "User-Agent": UA, Accept: "*/*" },
+      headers: { ...HEADERS, Accept: "*/*" },
       timeoutMs: Math.max(ctx.timeoutMs, 30_000),
       signal: ctx.signal,
     });
@@ -145,7 +164,7 @@ export const subtitlecatProvider: SubtitleProvider = {
     const start = Date.now();
     try {
       const response = await httpRequest(`${BASE}/index.php?search=Dune`, {
-        headers: { "User-Agent": UA, Accept: "text/html" },
+        headers: HEADERS,
         timeoutMs: 10_000,
       });
       const html = await response.text();
